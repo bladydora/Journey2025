@@ -1,5 +1,6 @@
-import { useRef, useState, forwardRef, useImperativeHandle } from 'react'
+import { useRef, useState, forwardRef, useImperativeHandle, useEffect } from 'react'
 import { useFrame } from '@react-three/fiber'
+import { useTexture } from '@react-three/drei'
 import * as THREE from 'three'
 import { useGameStore } from './store'
 
@@ -88,13 +89,44 @@ export default function Scene() {
   const targetPosition = useRef(new THREE.Vector3(0, 0.5, 0))
   const playerRef = useRef()
   const playerInitialPos = [0, 0.5, 0]
+  const isGameOver = useGameStore((state) => state.isGameOver)
+  const digSignal = useGameStore((state) => state.digSignal)
+  const applyDigResult = useGameStore((state) => state.applyDigResult)
+
+  // 地图纹理（请将你的像素地图图片命名为 map.png 并放在项目 public 目录下）
+  const groundTexture = useTexture('/map.png')
+  groundTexture.magFilter = THREE.NearestFilter
+  groundTexture.minFilter = THREE.NearestFilter
 
   // 点击地面移动
   const handleGroundClick = (e) => {
+    if (isGameOver) return
     e.stopPropagation()
     const point = e.point
     targetPosition.current.set(point.x, 0.5, point.z)
   }
+
+  // 监听挖掘请求信号，在玩家当前脚下位置进行挖掘并计算得分
+  const lastDigSignalRef = useRef(digSignal)
+
+  useEffect(() => {
+    if (digSignal === lastDigSignalRef.current) return
+    lastDigSignalRef.current = digSignal
+
+    if (!playerRef.current) return
+
+    const playerPos = playerRef.current.getPosition()
+
+    // 基于坐标生成 1-100 的伪随机得分
+    const seed =
+      Math.abs(
+        Math.sin(playerPos.x * 12.9898 + playerPos.z * 78.233 + Date.now() * 0.001) *
+          43758.5453
+      ) % 1
+    const value = 1 + Math.floor(seed * 100)
+
+    applyDigResult(value)
+  }, [digSignal, applyDigResult])
 
   return (
     <>
@@ -115,7 +147,7 @@ export default function Scene() {
         }}
       >
         <planeGeometry args={[50, 50]} />
-        <meshStandardMaterial color="green" />
+        <meshStandardMaterial map={groundTexture} color="white" />
       </mesh>
 
       {/* 玩家 */}
